@@ -261,3 +261,41 @@ def test_scenario_parameters_are_explicit_and_ordered():
         ("downside", 0.85, 15, 0.90),
         ("upside", 1.10, -5, 1.00),
     ]
+
+
+def test_csv_loader_reports_missing_required_columns(tmp_path):
+    p = tmp_path / "ledger.csv"
+    p.write_text("date,type,amount\\n2026-11-01,revenue,10\\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing required columns: category"):
+        tools.load_ledger(p)
+
+
+def test_csv_loader_rejects_duplicate_column_names(tmp_path):
+    p = tmp_path / "ledger.csv"
+    p.write_text("date,type,category,amount,amount\\n2026-11-01,revenue,sales,10,20\\n",
+                 encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate column names"):
+        tools.load_ledger(p)
+
+
+def test_csv_loader_rejects_rows_with_extra_values(tmp_path):
+    p = tmp_path / "ledger.csv"
+    p.write_text("date,type,category,amount\\n2026-11-01,revenue,sales,10,unexpected\\n",
+                 encoding="utf-8")
+    with pytest.raises(ValueError, match="more values than the header"):
+        tools.load_ledger(p)
+
+
+def test_balance_loader_reports_missing_required_columns(tmp_path):
+    p = tmp_path / "balance.csv"
+    p.write_text("as_of,cash,inventory\\n2026-11-30,100,20\\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing required columns"):
+        tools.load_balance(p)
+
+
+def test_csv_loader_accepts_utf8_bom(tmp_path):
+    p = tmp_path / "ledger.csv"
+    p.write_text("\\ufeffdate,type,category,amount\\n2026-11-01,revenue,sales,10\\n",
+                 encoding="utf-8")
+    rows = tools.load_ledger(p)
+    assert len(rows) == 1 and rows[0].amount == 10
