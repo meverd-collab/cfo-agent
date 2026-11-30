@@ -12,6 +12,7 @@ MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
 
 def _fallback(r: CFOReport) -> str:
     cur, prev = r.pnl[1], r.pnl[0]
+    quick_ratio = "N/A" if r.working_capital.quick_ratio is None else f"{r.working_capital.quick_ratio:.2f}"
     chg = (cur.net_profit - prev.net_profit)
     base = next(s for s in r.scenarios if s.name == "base")
     down = next(s for s in r.scenarios if s.name == "downside")
