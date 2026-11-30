@@ -145,12 +145,9 @@ def liquidity_agent(bal: Balance, wc: WorkingCapital, scenarios: list[Scenario],
         # Week 0 means the buffer is already breached at the report date;
         # only near-term (week 1) flexible bills are relevant to immediate triage.
         horizon = 1 if breach == 0 else (breach if breach is not None else HORIZON_WEEKS)
-        chase = []
-        for o in wc.overdue:
-            if remaining <= 0:
-                break
-            chase.append(o)
-            remaining -= o.amount * o.collect_prob
+        # Expected collections from these invoices are already included in the cash forecast.
+        # List them as follow-up actions, but do not subtract them from the funding gap again.
+        chase = list(wc.overdue)
         if chase:
             actions.append("Chase overdue invoices now: " + ", ".join(
                 f"{o.customer} {o.invoice_id} ({o.amount:,.0f}, {o.days_overdue}d late)" for o in chase) + ".")
