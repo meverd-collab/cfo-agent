@@ -209,3 +209,18 @@ def test_opening_buffer_breach_does_not_recommend_deferring_distant_bills():
 
     assert liquidity.first_breach_week == 0
     assert not any("Supplier Far" in action for action in liquidity.actions)
+
+
+def test_liquidity_gap_does_not_double_count_forecasted_overdue_collections():
+    from cfo_agent.models import Balance, Doc
+
+    bal = Balance("2026-11-30", 100, 0, 0, 800, 0, 0)
+    overdue_invoice = Doc("AR-OLD", "Customer Old", 1000, "2026-07-01", "2026-07-15",
+                          "open", "", False)
+    wc = agents.working_capital_agent([], [overdue_invoice], [], bal)
+    scenarios = agents.forecast_agent([], [overdue_invoice], [], bal, wc)
+    liquidity = agents.liquidity_agent(bal, wc, scenarios, [])
+
+    assert liquidity.funding_gap == 450
+    assert any("Customer Old" in action for action in liquidity.actions)
+    assert any("Still short by about 450" in action for action in liquidity.actions)
