@@ -133,3 +133,22 @@ def test_as_of_override_must_match_balance_snapshot():
     assert tools.resolve_as_of("2026-11-30", "2026-11-30") == "2026-11-30"
     with pytest.raises(ValueError, match="must match balance.csv"):
         tools.resolve_as_of("2026-11-30", "2026-12-01")
+
+
+@pytest.mark.parametrize(
+    ("days_after", "expected_week"),
+    [(1, 1), (6, 1), (7, 1), (8, 2), (13, 2), (14, 2), (15, 3), (91, 13), (92, 14)],
+)
+def test_week_index_respects_seven_day_boundaries(days_after, expected_week):
+    from datetime import date, timedelta
+
+    as_of = date(2026, 11, 30)
+    assert tools.week_index(as_of + timedelta(days=days_after), as_of) == expected_week
+
+
+def test_week_index_keeps_past_and_report_date_in_first_bucket():
+    from datetime import date, timedelta
+
+    as_of = date(2026, 11, 30)
+    assert tools.week_index(as_of, as_of) == 1
+    assert tools.week_index(as_of - timedelta(days=1), as_of) == 1

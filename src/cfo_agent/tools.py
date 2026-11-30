@@ -188,4 +188,4 @@ def customer_delay(invoices: list[Doc]) -> dict[str, float]:
 
 def week_index(day: date, as_of: date) -> int:
     """1-based week number after as_of (week 1 = days 1..7)."""
-    return (day - as_of).days // 7 + 1 if day > as_of else 1
+    return (day - as_of - timedelta(days=1)).days // 7 + 1 if day > as_of else 1
