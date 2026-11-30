@@ -153,16 +153,19 @@ def sum_type(ledger: list[LedgerRow], typ: str, start: date, end: date) -> float
 
 
 # ---------- working capital ----------
-def dso(ar: float, revenue_90d: float) -> float:
-    return ar / revenue_90d * 90 if revenue_90d else 0.0
+def dso(ar: float, revenue_90d: float) -> float | None:
+    """Return None when the 90-day revenue denominator is zero; zero days would be misleading."""
+    return ar / revenue_90d * 90 if revenue_90d > 0 else None
 
 
-def dio(inv: float, cogs_90d: float) -> float:
-    return inv / cogs_90d * 90 if cogs_90d else 0.0
+def dio(inv: float, cogs_90d: float) -> float | None:
+    """Return None when the 90-day COGS denominator is zero; zero days would be misleading."""
+    return inv / cogs_90d * 90 if cogs_90d > 0 else None
 
 
-def dpo(ap: float, cogs_90d: float) -> float:
-    return ap / cogs_90d * 90 if cogs_90d else 0.0
+def dpo(ap: float, cogs_90d: float) -> float | None:
+    """Return None when the 90-day COGS denominator is zero; zero days would be misleading."""
+    return ap / cogs_90d * 90 if cogs_90d > 0 else None
 
 
 def collection_probability(days_overdue: int) -> float:
