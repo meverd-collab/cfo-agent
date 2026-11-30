@@ -42,6 +42,7 @@ def test_preflight_accepts_only_regular_required_files(tmp_path):
     assert missing_input_files(tmp_path) == []
 
     (tmp_path / "ledger.csv").unlink()
+    (tmp_path / "receivables.csv").unlink()
     (tmp_path / "receivables.csv").mkdir()
     assert missing_input_files(tmp_path) == ["ledger.csv", "receivables.csv"]
 
