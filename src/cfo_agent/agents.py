@@ -142,7 +142,9 @@ def liquidity_agent(bal: Balance, wc: WorkingCapital, scenarios: list[Scenario],
     actions: list[str] = []
     remaining = gap
     if gap > 0:
-        horizon = breach or HORIZON_WEEKS
+        # Week 0 means the buffer is already breached at the report date;
+        # only near-term (week 1) flexible bills are relevant to immediate triage.
+        horizon = 1 if breach == 0 else (breach if breach is not None else HORIZON_WEEKS)
         chase = []
         for o in wc.overdue:
             if remaining <= 0:
