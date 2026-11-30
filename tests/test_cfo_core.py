@@ -152,3 +152,150 @@ def test_week_index_keeps_past_and_report_date_in_first_bucket():
     as_of = date(2026, 11, 30)
     assert tools.week_index(as_of, as_of) == 1
     assert tools.week_index(as_of - timedelta(days=1), as_of) == 1
+
+
+def test_working_capital_day_metrics_are_unavailable_without_denominators():
+    from cfo_agent.models import Balance
+
+    bal = Balance("2026-11-30", 1000, 500, 0, 800, 300, 0)
+    wc = agents.working_capital_agent([], [], [], bal)
+    assert wc.dso is None
+    assert wc.dio is None
+    assert wc.dpo is None
+    assert wc.ccc is None
+
+    scenarios = agents.forecast_agent([], [], [], bal, wc)
+    assert len(scenarios) == 3
+    assert all(len(s.weeks) == 13 for s in scenarios)
+
+
+def test_report_formats_unavailable_working_capital_days_as_na():
+    from cfo_agent.report import _days
+
+    assert _days(None) == "N/A"
+    assert _days(12.34) == "12.3"
+
+
+def test_fallback_summary_handles_unavailable_ccc():
+    from cfo_agent.explain import _fallback
+    from cfo_agent.models import Balance
+
+    bal = Balance("2026-11-30", 1000, 500, 0, 800, 300, 0)
+    rep = agents.supervisor([], [], [], bal, month="2026-11")
+    summary = _fallback(rep)
+    assert "CCC N/A" in summary
+
+
+def test_zero_revenue_month_has_unavailable_margins():
+    pnl = tools.monthly_pnl([], "2026-11")
+    assert pnl.gross_margin is None
+    assert pnl.net_margin is None
+
+
+def test_latest_month_requires_explicit_month_for_empty_ledger():
+    with pytest.raises(ValueError, match="set REPORT_MONTH explicitly"):
+        tools.latest_month([])
+
+
+def test_opening_buffer_breach_does_not_recommend_deferring_distant_bills():
+    from cfo_agent.models import Balance, Doc
+
+    bal = Balance("2026-11-30", 100, 0, 0, 800, 0, 0)
+    distant_bill = Doc("P-FAR", "Supplier Far", 1000, "2026-11-01", "2027-02-15",
+                       "open", "", True)
+    wc = agents.working_capital_agent([], [], [distant_bill], bal)
+    scenarios = agents.forecast_agent([], [], [distant_bill], bal, wc)
+    liquidity = agents.liquidity_agent(bal, wc, scenarios, [distant_bill])
+
+    assert liquidity.first_breach_week == 0
+    assert not any("Supplier Far" in action for action in liquidity.actions)
+
+
+def test_liquidity_gap_does_not_double_count_forecasted_overdue_collections():
+    from cfo_agent.models import Balance, Doc
+
+    bal = Balance("2026-11-30", 1000, 0, 0, 800, 300, 0)
+    overdue_invoice = Doc("AR-OLD", "Customer Old", 1000, "2026-07-01", "2026-07-15",
+                          "open", "", False)
+    wc = agents.working_capital_agent([], [overdue_invoice], [], bal)
+    scenarios = agents.forecast_agent([], [overdue_invoice], [], bal, wc)
+    liquidity = agents.liquidity_agent(bal, wc, scenarios, [])
+
+    assert liquidity.funding_gap == pytest.approx(474.99)
+    assert any("Customer Old" in action for action in liquidity.actions)
+    assert any("Still short by about 475" in action for action in liquidity.actions)
+
+
+def test_synthetic_scenarios_apply_distinct_collection_timing_and_cash_outcomes():
+    from cfo_agent.models import Balance, Doc, LedgerRow
+
+    as_of = "2026-11-30"
+    ledger = [
+        LedgerRow("2026-10-01", "revenue", "sales", 3000),
+        LedgerRow("2026-11-01", "revenue", "sales", 3000),
+        LedgerRow("2026-11-20", "revenue", "sales", 3000),
+    ]
+    invoice = Doc("AR-SYN", "Synthetic Customer", 9000, "2026-11-20", "2026-12-01",
+                  "open", "", False)
+    bal = Balance(as_of, 1000, 0, 0, 500, 0, 0)
+
+    wc = agents.working_capital_agent(ledger, [invoice], [], bal)
+    base, downside, upside = agents.forecast_agent(ledger, [invoice], [], bal, wc)
+
+    # The same open invoice is collected earlier in upside and later in downside.
+    assert base.weeks[1].inflow == pytest.approx(8730)
+    assert downside.weeks[1].inflow == pytest.approx(0)
+    assert downside.weeks[3].inflow == pytest.approx(7857)
+    assert upside.weeks[0].inflow == pytest.approx(8730)
+
+    # Upside includes one additional future-sales collection within the horizon;
+    # downside receives less on the existing receivable than base.
+    assert downside.weeks[-1].closing_cash < base.weeks[-1].closing_cash
+    assert upside.weeks[-1].closing_cash > base.weeks[-1].closing_cash
+    assert all(len(s.weeks) == 13 for s in (base, downside, upside))
+
+
+def test_scenario_parameters_are_explicit_and_ordered():
+    assert agents.SCENARIOS == [
+        ("base", 1.00, 0, 1.00),
+        ("downside", 0.85, 15, 0.90),
+        ("upside", 1.10, -5, 1.00),
+    ]
+
+
+def test_csv_loader_reports_missing_required_columns(tmp_path):
+    p = tmp_path / "ledger.csv"
+    p.write_text("date,type,amount\n2026-11-01,revenue,10\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing required columns: category"):
+        tools.load_ledger(p)
+
+
+def test_csv_loader_rejects_duplicate_column_names(tmp_path):
+    p = tmp_path / "ledger.csv"
+    p.write_text("date,type,category,amount,amount\n2026-11-01,revenue,sales,10,20\n",
+                 encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate column names"):
+        tools.load_ledger(p)
+
+
+def test_csv_loader_rejects_rows_with_extra_values(tmp_path):
+    p = tmp_path / "ledger.csv"
+    p.write_text("date,type,category,amount\n2026-11-01,revenue,sales,10,unexpected\n",
+                 encoding="utf-8")
+    with pytest.raises(ValueError, match="more values than the header"):
+        tools.load_ledger(p)
+
+
+def test_balance_loader_reports_missing_required_columns(tmp_path):
+    p = tmp_path / "balance.csv"
+    p.write_text("as_of,cash,inventory\n2026-11-30,100,20\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing required columns"):
+        tools.load_balance(p)
+
+
+def test_csv_loader_accepts_utf8_bom(tmp_path):
+    p = tmp_path / "ledger.csv"
+    p.write_text("\ufeffdate,type,category,amount\n2026-11-01,revenue,sales,10\n",
+                 encoding="utf-8")
+    rows = tools.load_ledger(p)
+    assert len(rows) == 1 and rows[0].amount == 10

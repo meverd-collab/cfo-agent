@@ -13,11 +13,12 @@ MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
 def _fallback(r: CFOReport) -> str:
     cur, prev = r.pnl[1], r.pnl[0]
     quick_ratio = "N/A" if r.working_capital.quick_ratio is None else f"{r.working_capital.quick_ratio:.2f}"
+    ccc = "N/A" if r.working_capital.ccc is None else f"{r.working_capital.ccc:.0f} days"
     chg = (cur.net_profit - prev.net_profit)
     base = next(s for s in r.scenarios if s.name == "base")
     down = next(s for s in r.scenarios if s.name == "downside")
     return (f"{cur.month}: revenue {cur.revenue:,.0f}, net profit {cur.net_profit:,.0f} "
-            f"({chg:+,.0f} vs {prev.month}). CCC {r.working_capital.ccc:.0f} days, "
+            f"({chg:+,.0f} vs {prev.month}). CCC {ccc}, "
             f"quick ratio {quick_ratio}. Liquidity status {r.liquidity.status}: "
             f"lowest cash {base.min_cash:,.0f} (base) / {down.min_cash:,.0f} (downside) against a "
             f"buffer of {r.liquidity.buffer:,.0f}.")

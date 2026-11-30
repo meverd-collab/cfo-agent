@@ -41,19 +41,22 @@ def working_capital_agent(ledger, invoices: list[Doc], bills: list[Doc], bal: Ba
     wc = WorkingCapital(
         receivables=ar, payables=ap, inventory=bal.inventory,
         net_working_capital=bal.cash + ar + bal.inventory - ap - bal.short_term_debt,
-        dso=round(s_dso, 1), dio=round(s_dio, 1), dpo=round(s_dpo, 1),
-        ccc=round(s_dso + s_dio - s_dpo, 1),
+        dso=round(s_dso, 1) if s_dso is not None else None,
+        dio=round(s_dio, 1) if s_dio is not None else None,
+        dpo=round(s_dpo, 1) if s_dpo is not None else None,
+        ccc=round(s_dso + s_dio - s_dpo, 1)
+            if s_dso is not None and s_dio is not None and s_dpo is not None else None,
         current_ratio=round((bal.cash + ar + bal.inventory) / cur_liab, 2) if cur_liab else None,
         quick_ratio=round((bal.cash + ar) / cur_liab, 2) if cur_liab else None,
         overdue=overdue)
     od_total = sum(o.amount for o in overdue)
     if ar and od_total / ar > 0.25:
         wc.alerts.append(f"Overdue receivables are {od_total/ar:.0%} of AR (limit 25%).")
-    if wc.ccc > 60:
+    if wc.ccc is not None and wc.ccc > 60:
         wc.alerts.append(f"Cash conversion cycle {wc.ccc:.0f} days is long (>60).")
     if wc.quick_ratio is not None and wc.quick_ratio < 1.0:
         wc.alerts.append(f"Quick ratio {wc.quick_ratio} below 1.0.")
-    if s_dso > s_dpo + 15:
+    if s_dso is not None and s_dpo is not None and s_dso > s_dpo + 15:
         wc.alerts.append("DSO exceeds DPO by more than 15 days: customers pay slower than we pay.")
     return wc
 
@@ -67,8 +70,10 @@ def forecast_agent(ledger, invoices, bills, bal: Balance, wc: WorkingCapital) ->
     cogs_ratio = (tools.sum_type(ledger, "cogs", start90, as_of) /
                   max(tools.sum_type(ledger, "revenue", start90, as_of), 1))
     fixed_week = (bal.monthly_fixed_cash_costs + bal.monthly_debt_service) / tools.WEEKS_PER_MONTH
-    dso_w = max(0, round(wc.dso / 7))
-    dpo_w = max(0, round(wc.dpo / 7))
+    # A missing ratio is only used as a zero lag when its corresponding forecast flow is zero:
+    # no 90-day revenue means no projected new sales; no 90-day COGS means no projected new COGS.
+    dso_w = max(0, round(wc.dso / 7)) if wc.dso is not None else 0
+    dpo_w = max(0, round(wc.dpo / 7)) if wc.dpo is not None else 0
     out = []
     for name, rf, extra, cf in SCENARIOS:
         inflow = [0.0] * (HORIZON_WEEKS + 1)
@@ -137,13 +142,12 @@ def liquidity_agent(bal: Balance, wc: WorkingCapital, scenarios: list[Scenario],
     actions: list[str] = []
     remaining = gap
     if gap > 0:
-        horizon = breach or HORIZON_WEEKS
-        chase = []
-        for o in wc.overdue:
-            if remaining <= 0:
-                break
-            chase.append(o)
-            remaining -= o.amount * o.collect_prob
+        # Week 0 means the buffer is already breached at the report date;
+        # only near-term (week 1) flexible bills are relevant to immediate triage.
+        horizon = 1 if breach == 0 else (breach if breach is not None else HORIZON_WEEKS)
+        # Expected collections from these invoices are already included in the cash forecast.
+        # List them as follow-up actions, but do not subtract them from the funding gap again.
+        chase = list(wc.overdue)
         if chase:
             actions.append("Chase overdue invoices now: " + ", ".join(
                 f"{o.customer} {o.invoice_id} ({o.amount:,.0f}, {o.days_overdue}d late)" for o in chase) + ".")

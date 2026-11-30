@@ -28,9 +28,26 @@ def resolve_as_of(balance_as_of: str, override: str | None = None) -> str:
     return authoritative.isoformat()
 
 
-def _read(path) -> list[dict]:
-    with open(Path(path), newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+def _read(path, required_columns: set[str]) -> list[dict]:
+    """Read CSV rows and fail clearly on malformed or incomplete headers/records."""
+    with open(Path(path), newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        headers = reader.fieldnames
+        if not headers:
+            raise ValueError(f"{path}: CSV header row is missing or empty")
+        if any(not name or not name.strip() for name in headers):
+            raise ValueError(f"{path}: CSV contains an empty column name")
+        if len(headers) != len(set(headers)):
+            raise ValueError(f"{path}: CSV contains duplicate column names")
+        missing = sorted(required_columns - set(headers))
+        if missing:
+            raise ValueError(f"{path}: missing required columns: {', '.join(missing)}")
+        rows = []
+        for n, row in enumerate(reader, 2):
+            if None in row:
+                raise ValueError(f"{path} row {n}: contains more values than the header")
+            rows.append(row)
+        return rows
 
 
 def _amount(value: str, field: str) -> float:
@@ -45,7 +62,7 @@ def _amount(value: str, field: str) -> float:
 
 
 def load_ledger(path) -> list[LedgerRow]:
-    rows = _read(path)
+    rows = _read(path, {"date", "type", "category", "amount"})
     allowed = {"revenue", "cogs", "opex", "interest", "tax"}
     out = []
     for n, r in enumerate(rows, 2):
@@ -60,7 +77,7 @@ def load_ledger(path) -> list[LedgerRow]:
 
 
 def load_docs(path, id_col: str, party_col: str, as_of: str | None = None) -> list[Doc]:
-    rows = _read(path)
+    rows = _read(path, {id_col, party_col, "amount", "issue_date", "due_date", "status", "paid_date"})
     out = []
     seen = set()
     for n, r in enumerate(rows, 2):
@@ -98,7 +115,8 @@ def load_docs(path, id_col: str, party_col: str, as_of: str | None = None) -> li
 
 
 def load_balance(path) -> Balance:
-    rows = _read(path)
+    rows = _read(path, {"as_of", "cash", "inventory", "short_term_debt", "min_cash_buffer",
+                          "monthly_fixed_cash_costs", "monthly_debt_service"})
     if len(rows) != 1:
         raise ValueError("balance.csv must contain exactly one data row")
     r = rows[0]
@@ -135,7 +153,8 @@ def monthly_pnl(ledger: list[LedgerRow], month: str) -> PnL:
     net = ebit - s["interest"] - s["tax"]
     rev = s["revenue"]
     return PnL(month, rev, s["cogs"], gp, s["opex"], ebit, s["interest"], s["tax"], net,
-               round(gp / rev, 4) if rev else 0.0, round(net / rev, 4) if rev else 0.0)
+               round(gp / rev, 4) if rev > 0 else None,
+               round(net / rev, 4) if rev > 0 else None)
 
 
 def prev_month(month: str) -> str:
@@ -145,6 +164,8 @@ def prev_month(month: str) -> str:
 
 
 def latest_month(ledger: list[LedgerRow]) -> str:
+    if not ledger:
+        raise ValueError("ledger.csv contains no transactions; set REPORT_MONTH explicitly if a zero-activity period is intentional")
     return max(r.date for r in ledger)[:7]
 
 
@@ -153,16 +174,19 @@ def sum_type(ledger: list[LedgerRow], typ: str, start: date, end: date) -> float
 
 
 # ---------- working capital ----------
-def dso(ar: float, revenue_90d: float) -> float:
-    return ar / revenue_90d * 90 if revenue_90d else 0.0
+def dso(ar: float, revenue_90d: float) -> float | None:
+    """Return None when the 90-day revenue denominator is zero; zero days would be misleading."""
+    return ar / revenue_90d * 90 if revenue_90d > 0 else None
 
 
-def dio(inv: float, cogs_90d: float) -> float:
-    return inv / cogs_90d * 90 if cogs_90d else 0.0
+def dio(inv: float, cogs_90d: float) -> float | None:
+    """Return None when the 90-day COGS denominator is zero; zero days would be misleading."""
+    return inv / cogs_90d * 90 if cogs_90d > 0 else None
 
 
-def dpo(ap: float, cogs_90d: float) -> float:
-    return ap / cogs_90d * 90 if cogs_90d else 0.0
+def dpo(ap: float, cogs_90d: float) -> float | None:
+    """Return None when the 90-day COGS denominator is zero; zero days would be misleading."""
+    return ap / cogs_90d * 90 if cogs_90d > 0 else None
 
 
 def collection_probability(days_overdue: int) -> float:

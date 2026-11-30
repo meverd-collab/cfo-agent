@@ -4,12 +4,16 @@ from .models import CFOReport
 ICON = {"GREEN": "🟢 GREEN", "AMBER": "🟡 AMBER", "RED": "🔴 RED"}
 
 
-def _pct(x: float) -> str:
-    return f"{x:.1%}"
+def _pct(x: float | None) -> str:
+    return "N/A" if x is None else f"{x:.1%}"
 
 
 def _ratio(x: float | None) -> str:
     return "N/A" if x is None else f"{x:.2f}"
+
+
+def _days(x: float | None) -> str:
+    return "N/A" if x is None else f"{x:.1f}"
 
 
 def to_markdown(r: CFOReport) -> str:
@@ -28,8 +32,8 @@ def to_markdown(r: CFOReport) -> str:
     L += ["## 2. Working capital", "", "| Metric | Value |", "|---|---|",
           f"| Receivables (AR) | {w.receivables:,.0f} |", f"| Payables (AP) | {w.payables:,.0f} |",
           f"| Inventory | {w.inventory:,.0f} |", f"| **Net working capital** | {w.net_working_capital:,.0f} |",
-          f"| DSO / DIO / DPO (days) | {w.dso} / {w.dio} / {w.dpo} |",
-          f"| Cash conversion cycle | {w.ccc} days |",
+          f"| DSO / DIO / DPO (days) | {_days(w.dso)} / {_days(w.dio)} / {_days(w.dpo)} |",
+          f"| Cash conversion cycle | {_days(w.ccc)} days |",
           f"| Current ratio / Quick ratio | {_ratio(w.current_ratio)} / {_ratio(w.quick_ratio)} |", ""]
     if w.alerts:
         L += ["**Alerts:** " + " ".join(w.alerts), ""]
