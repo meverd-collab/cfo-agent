@@ -49,7 +49,7 @@ def load_ledger(path) -> list[LedgerRow]:
     return out
 
 
-def load_docs(path, id_col: str, party_col: str) -> list[Doc]:
+def load_docs(path, id_col: str, party_col: str, as_of: str | None = None) -> list[Doc]:
     rows = _read(path)
     out = []
     seen = set()
@@ -60,6 +60,8 @@ def load_docs(path, id_col: str, party_col: str) -> list[Doc]:
             raise ValueError(f"{path} row {n}: document ID is missing or duplicated")
         seen.add(doc_id)
         issue, due = d(r["issue_date"]), d(r["due_date"])
+        if as_of and issue > d(as_of):
+            raise ValueError(f"{path} row {n}: issue_date is after report date")
         if due < issue:
             raise ValueError(f"{path} row {n}: due_date is before issue_date")
         status = r["status"].strip().lower()
@@ -72,6 +74,8 @@ def load_docs(path, id_col: str, party_col: str) -> list[Doc]:
             raise ValueError(f"{path} row {n}: open documents cannot have paid_date")
         if paid_date and d(paid_date) < issue:
             raise ValueError(f"{path} row {n}: paid_date is before issue_date")
+        if paid_date and as_of and d(paid_date) > d(as_of):
+            raise ValueError(f"{path} row {n}: paid_date is after report date")
         flex_raw = r.get("flexible", "no").strip().lower()
         if flex_raw not in {"yes", "no", ""}:
             raise ValueError(f"{path} row {n}: flexible must be yes or no")
@@ -98,7 +102,20 @@ def load_balance(path) -> Balance:
 
 
 # ---------- P&L ----------
+def validate_month(month: str) -> str:
+    if not isinstance(month, str) or len(month) != 7:
+        raise ValueError("Month must use YYYY-MM format")
+    try:
+        parsed = date.fromisoformat(month + "-01")
+    except ValueError:
+        raise ValueError("Month must use a valid YYYY-MM value") from None
+    if parsed.strftime("%Y-%m") != month:
+        raise ValueError("Month must use YYYY-MM format")
+    return month
+
+
 def monthly_pnl(ledger: list[LedgerRow], month: str) -> PnL:
+    validate_month(month)
     s = {k: 0.0 for k in ("revenue", "cogs", "opex", "interest", "tax")}
     for r in ledger:
         if r.date.startswith(month) and r.type in s:
@@ -112,6 +129,7 @@ def monthly_pnl(ledger: list[LedgerRow], month: str) -> PnL:
 
 
 def prev_month(month: str) -> str:
+    validate_month(month)
     y, m = int(month[:4]), int(month[5:7])
     return f"{y-1}-12" if m == 1 else f"{y}-{m-1:02d}"
 
