@@ -18,7 +18,7 @@ def _fallback(r: CFOReport) -> str:
     down = next(s for s in r.scenarios if s.name == "downside")
     return (f"{cur.month}: revenue {cur.revenue:,.0f}, net profit {cur.net_profit:,.0f} "
             f"({chg:+,.0f} vs {prev.month}). CCC {r.working_capital.ccc:.0f} days, "
-            f"quick ratio {r.working_capital.quick_ratio}. Liquidity status {r.liquidity.status}: "
+            f"quick ratio {quick_ratio}. Liquidity status {r.liquidity.status}: "
             f"lowest cash {base.min_cash:,.0f} (base) / {down.min_cash:,.0f} (downside) against a "
             f"buffer of {r.liquidity.buffer:,.0f}.")
 
