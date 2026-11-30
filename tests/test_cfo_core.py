@@ -127,3 +127,9 @@ def test_forecast_minimum_includes_opening_cash():
     wc = agents.working_capital_agent([], [], [], bal)
     scenarios = agents.forecast_agent([], [], [], bal, wc)
     assert all(s.min_cash == 100 and s.min_week == 0 for s in scenarios)
+
+
+def test_as_of_override_must_match_balance_snapshot():
+    assert tools.resolve_as_of("2026-11-30", "2026-11-30") == "2026-11-30"
+    with pytest.raises(ValueError, match="must match balance.csv"):
+        tools.resolve_as_of("2026-11-30", "2026-12-01")
