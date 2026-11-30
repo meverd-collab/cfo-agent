@@ -16,9 +16,9 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-متغیرهای اختیاری: `DATA_DIR` (پیش‌فرض data)، `OUTPUT_DIR` (پیش‌فرض output)، `AS_OF` (YYYY-MM-DD)، `REPORT_MONTH` (YYYY-MM)، `FAIL_ON_RED=1`.
+متغیرهای اختیاری: `DATA_DIR` (پیش‌فرض data)، `OUTPUT_DIR` (پیش‌فرض output)، `AS_OF` (در صورت استفاده باید دقیقاً با `balance.csv` برابر باشد)، `REPORT_MONTH` (YYYY-MM)، `FAIL_ON_RED=1`.
 
-خلاصه‌نویسی LLM پیش‌فرض خاموش است. فقط با `ENABLE_LLM_SUMMARY=1` و کلید API معتبر فعال می‌شود و ممکن است هزینه API داشته باشد.
+خلاصه‌نویسی LLM پیش‌فرض خاموش است. برای فعال‌سازی، `ENABLE_LLM_SUMMARY=1`، کلید `ANTHROPIC_API_KEY` و نصب SDK با `pip install anthropic` لازم است؛ فراخوانی مدل هزینه API دارد.
 
 ## قرارداد CSV
 - balance.csv: `as_of,cash,inventory,short_term_debt,min_cash_buffer,monthly_fixed_cash_costs,monthly_debt_service` (دقیقاً یک ردیف)
