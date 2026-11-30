@@ -64,10 +64,10 @@ class WorkingCapital:
     payables: float
     inventory: float
     net_working_capital: float
-    dso: float
-    dio: float
-    dpo: float
-    ccc: float
+    dso: float | None
+    dio: float | None
+    dpo: float | None
+    ccc: float | None
     current_ratio: float | None
     quick_ratio: float | None
     overdue: list[OverdueInvoice] = field(default_factory=list)
