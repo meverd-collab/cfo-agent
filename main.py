@@ -8,10 +8,28 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 from cfo_agent import agents, explain, report, tools  # noqa: E402
+from cfo_agent.preflight import missing_input_files, write_insufficient_data_report  # noqa: E402
 
 
 def main() -> None:
     data_dir = Path(os.getenv("DATA_DIR", "data"))
+    out = Path(os.getenv("OUTPUT_DIR", "output"))
+
+    # Missing inputs are an expected "not ready" state, not permission to use sample data.
+    missing = missing_input_files(data_dir)
+    if missing:
+        result = write_insufficient_data_report(missing, out)
+        print((out / "report.md").read_text(encoding="utf-8"))
+        summary = os.getenv("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as f:
+                f.write((out / "report.md").read_text(encoding="utf-8"))
+        print(
+            "CFO analysis not performed: required inputs are missing. "
+            f"See {out / 'report.json'} and {out / 'report.md'}."
+        )
+        return
+
     bal = tools.load_balance(data_dir / "balance.csv")
     bal.as_of = tools.resolve_as_of(bal.as_of, os.getenv("AS_OF"))
     ledger = tools.load_ledger(data_dir / "ledger.csv")
@@ -28,7 +46,6 @@ def main() -> None:
     rep = agents.supervisor(ledger, invoices, bills, bal, report_month)
     # LLM summaries are disabled by default; set ENABLE_LLM_SUMMARY=1 explicitly to opt in.
     rep.summary = explain.explain(rep) if os.getenv("ENABLE_LLM_SUMMARY") == "1" else explain._fallback(rep)
-    out = Path(os.getenv("OUTPUT_DIR", "output"))
     out.mkdir(parents=True, exist_ok=True)
     md = report.to_markdown(rep)
     (out / "report.md").write_text(md, encoding="utf-8")
