@@ -18,6 +18,16 @@ def d(s: str) -> date:
     return parsed
 
 
+def resolve_as_of(balance_as_of: str, override: str | None = None) -> str:
+    """The cash/balance snapshot date is authoritative; never roll stale balances forward."""
+    authoritative = d(balance_as_of)
+    if override:
+        requested = d(override)
+        if requested != authoritative:
+            raise ValueError("AS_OF must match balance.csv as_of; update the balance snapshot for a new report date")
+    return authoritative.isoformat()
+
+
 def _read(path) -> list[dict]:
     with open(Path(path), newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
