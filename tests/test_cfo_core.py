@@ -1,0 +1,135 @@
+from __future__ import annotations
+import csv
+from pathlib import Path
+import pytest
+from cfo_agent import agents, tools
+
+def write_csv(path: Path, headers, rows):
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w=csv.DictWriter(f,fieldnames=headers); w.writeheader(); w.writerows(rows)
+    return path
+
+def fixture_data(tmp_path):
+    ledger=write_csv(tmp_path/"ledger.csv",["date","type","category","amount"],[
+      {"date":"2026-10-01","type":"revenue","category":"sales","amount":"2000"},
+      {"date":"2026-10-02","type":"cogs","category":"goods","amount":"1000"},
+      {"date":"2026-10-03","type":"opex","category":"rent","amount":"200"},
+      {"date":"2026-11-01","type":"revenue","category":"sales","amount":"2200"},
+      {"date":"2026-11-02","type":"cogs","category":"goods","amount":"1100"},
+      {"date":"2026-11-03","type":"opex","category":"rent","amount":"200"}])
+    ar=write_csv(tmp_path/"ar.csv",["invoice_id","customer","amount","issue_date","due_date","status","paid_date"],[
+      {"invoice_id":"A1","customer":"Client A","amount":"500","issue_date":"2026-11-01","due_date":"2026-11-10","status":"open","paid_date":""},
+      {"invoice_id":"A2","customer":"Client B","amount":"300","issue_date":"2026-10-01","due_date":"2026-10-20","status":"paid","paid_date":"2026-10-25"}])
+    ap=write_csv(tmp_path/"ap.csv",["bill_id","vendor","amount","issue_date","due_date","status","paid_date","flexible"],[
+      {"bill_id":"P1","vendor":"Supplier A","amount":"400","issue_date":"2026-11-01","due_date":"2026-11-20","status":"open","paid_date":"","flexible":"yes"}])
+    bal=write_csv(tmp_path/"balance.csv",["as_of","cash","inventory","short_term_debt","min_cash_buffer","monthly_fixed_cash_costs","monthly_debt_service"],[
+      {"as_of":"2026-11-30","cash":"1000","inventory":"500","short_term_debt":"200","min_cash_buffer":"800","monthly_fixed_cash_costs":"300","monthly_debt_service":"50"}])
+    return ledger,ar,ap,bal
+
+def load_all(paths):
+    ledger,ar,ap,bal=paths
+    return tools.load_ledger(ledger),tools.load_docs(ar,"invoice_id","customer"),tools.load_docs(ap,"bill_id","vendor"),tools.load_balance(bal)
+
+def test_loaders_and_supervisor_run(tmp_path):
+    r=agents.supervisor(*load_all(fixture_data(tmp_path)))
+    assert len(r.pnl)==2 and len(r.scenarios)==3 and len(r.scenarios[0].weeks)==13
+
+def test_pnl_arithmetic(tmp_path):
+    ledger,*_=load_all(fixture_data(tmp_path)); p=tools.monthly_pnl(ledger,"2026-11")
+    assert p.revenue==2200 and p.gross_profit==1100 and p.net_profit==900
+
+def test_cash_identity_each_week(tmp_path):
+    ledger,ar,ap,bal=load_all(fixture_data(tmp_path)); r=agents.supervisor(ledger,ar,ap,bal)
+    for s in r.scenarios:
+        cash=bal.cash
+        for w in s.weeks:
+            cash = round(cash + w.inflow - w.outflow, 2)
+            assert abs(cash-w.closing_cash)<0.01
+
+def test_opening_cash_below_buffer_creates_gap(tmp_path):
+    ledger,ar,ap,bal=load_all(fixture_data(tmp_path)); bal.cash=100; bal.min_cash_buffer=800
+    q=agents.supervisor(ledger,ar,ap,bal).liquidity
+    assert q.status=="RED" and q.funding_gap>=700 and q.first_breach_week==0
+
+def test_green_when_cash_is_ample(tmp_path):
+    ledger,ar,ap,bal=load_all(fixture_data(tmp_path)); bal.cash=100000
+    q=agents.supervisor(ledger,ar,ap,bal).liquidity
+    assert q.status=="GREEN" and q.funding_gap==0
+
+def test_invalid_date_format_rejected():
+    with pytest.raises(ValueError): tools.d("20261130")
+
+def test_negative_or_non_numeric_amount_rejected(tmp_path):
+    p=write_csv(tmp_path/"ledger.csv",["date","type","category","amount"],[
+      {"date":"2026-11-01","type":"revenue","category":"sales","amount":"-10"}])
+    with pytest.raises(ValueError,match="non-negative"): tools.load_ledger(p)
+
+def test_invalid_ledger_type_rejected(tmp_path):
+    p=write_csv(tmp_path/"ledger.csv",["date","type","category","amount"],[
+      {"date":"2026-11-01","type":"cash","category":"sales","amount":"10"}])
+    with pytest.raises(ValueError,match="unsupported type"): tools.load_ledger(p)
+
+def test_open_invoice_cannot_have_paid_date(tmp_path):
+    p=write_csv(tmp_path/"ar.csv",["invoice_id","customer","amount","issue_date","due_date","status","paid_date"],[
+      {"invoice_id":"A1","customer":"Client","amount":"10","issue_date":"2026-11-01","due_date":"2026-11-10","status":"open","paid_date":"2026-11-12"}])
+    with pytest.raises(ValueError,match="cannot have paid_date"): tools.load_docs(p,"invoice_id","customer")
+
+def test_paid_invoice_requires_paid_date(tmp_path):
+    p=write_csv(tmp_path/"ar.csv",["invoice_id","customer","amount","issue_date","due_date","status","paid_date"],[
+      {"invoice_id":"A1","customer":"Client","amount":"10","issue_date":"2026-11-01","due_date":"2026-11-10","status":"paid","paid_date":""}])
+    with pytest.raises(ValueError,match="paid_date is required"): tools.load_docs(p,"invoice_id","customer")
+
+def test_due_date_cannot_precede_issue_date(tmp_path):
+    p=write_csv(tmp_path/"ar.csv",["invoice_id","customer","amount","issue_date","due_date","status","paid_date"],[
+      {"invoice_id":"A1","customer":"Client","amount":"10","issue_date":"2026-11-10","due_date":"2026-11-01","status":"open","paid_date":""}])
+    with pytest.raises(ValueError,match="due_date is before"): tools.load_docs(p,"invoice_id","customer")
+
+def test_duplicate_document_id_rejected(tmp_path):
+    p=write_csv(tmp_path/"ar.csv",["invoice_id","customer","amount","issue_date","due_date","status","paid_date"],[
+      {"invoice_id":"A1","customer":"Client","amount":"10","issue_date":"2026-11-01","due_date":"2026-11-10","status":"open","paid_date":""},
+      {"invoice_id":"A1","customer":"Client","amount":"20","issue_date":"2026-11-02","due_date":"2026-11-11","status":"open","paid_date":""}])
+    with pytest.raises(ValueError,match="duplicated"): tools.load_docs(p,"invoice_id","customer")
+
+
+def test_net_working_capital_includes_cash_and_short_term_debt(tmp_path):
+    ledger, ar, ap, bal = load_all(fixture_data(tmp_path))
+    wc = agents.working_capital_agent(ledger, ar, ap, bal)
+    assert wc.net_working_capital == 1000 + 500 + 500 - 400 - 200
+
+
+def test_liquidity_ratios_are_unavailable_without_current_liabilities(tmp_path):
+    ledger, ar, _, bal = load_all(fixture_data(tmp_path))
+    bal.short_term_debt = 0
+    wc = agents.working_capital_agent(ledger, ar, [], bal)
+    assert wc.current_ratio is None
+    assert wc.quick_ratio is None
+
+
+def test_paid_document_after_report_date_is_rejected(tmp_path):
+    p = write_csv(tmp_path / "ar.csv",
+        ["invoice_id", "customer", "amount", "issue_date", "due_date", "status", "paid_date"], [
+        {"invoice_id": "A1", "customer": "Client", "amount": "10",
+         "issue_date": "2026-11-01", "due_date": "2026-11-10",
+         "status": "paid", "paid_date": "2026-12-01"}])
+    with pytest.raises(ValueError, match="after report date"):
+        tools.load_docs(p, "invoice_id", "customer", as_of="2026-11-30")
+
+
+@pytest.mark.parametrize("month", ["202611", "2026-13", "2026-00", "2026-1"])
+def test_invalid_report_month_rejected(month):
+    with pytest.raises(ValueError, match="YYYY-MM"):
+        tools.monthly_pnl([], month)
+
+
+def test_forecast_minimum_includes_opening_cash():
+    from cfo_agent.models import Balance
+    bal = Balance("2026-11-30", 100, 0, 0, 50, 0, 0)
+    wc = agents.working_capital_agent([], [], [], bal)
+    scenarios = agents.forecast_agent([], [], [], bal, wc)
+    assert all(s.min_cash == 100 and s.min_week == 0 for s in scenarios)
+
+
+def test_as_of_override_must_match_balance_snapshot():
+    assert tools.resolve_as_of("2026-11-30", "2026-11-30") == "2026-11-30"
+    with pytest.raises(ValueError, match="must match balance.csv"):
+        tools.resolve_as_of("2026-11-30", "2026-12-01")

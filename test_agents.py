@@ -1,3 +1,7 @@
+"""Legacy v1 tests retained for reference; v2 tests live under tests/."""
+import pytest
+pytest.skip("Legacy v1 tests target the old root package and sample-data layout.", allow_module_level=True)
+
 import sys
 from datetime import date
 from pathlib import Path
