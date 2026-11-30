@@ -1,0 +1,10 @@
+bill_id,vendor,amount,issue_date,due_date,status,paid_date,flexible
+B101,SteelCo,30000,2026-10-10,2026-11-09,paid,2026-11-08,no
+B201,SteelCo,38000,2026-11-02,2026-12-02,open,,no
+B202,FreightFast,14000,2026-11-05,2026-12-05,open,,yes
+B203,PackWorks,11000,2026-11-10,2026-12-10,open,,yes
+B204,CloudHost,6000,2026-11-12,2026-12-12,open,,no
+B205,SteelCo,35000,2026-11-15,2026-12-15,open,,no
+B206,AdAgency,9000,2026-11-18,2026-12-18,open,,yes
+B207,ChemSupply,22000,2026-11-20,2026-12-30,open,,yes
+B208,SteelCo,33000,2026-11-24,2027-01-08,open,,no

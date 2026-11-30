@@ -1,0 +1,15 @@
+invoice_id,customer,amount,issue_date,due_date,status,paid_date
+I101,Nova Logistics,42000,2026-09-10,2026-10-10,paid,2026-10-18
+I102,Atlas Energy,55000,2026-09-20,2026-10-20,paid,2026-10-24
+I103,Orbit Telecom,28000,2026-09-25,2026-10-25,paid,2026-11-12
+I104,Kappa Bank,60000,2026-10-01,2026-10-31,paid,2026-11-20
+I105,Bright Retail,15000,2026-10-05,2026-11-04,paid,2026-11-09
+I201,Kappa Bank,70000,2026-09-05,2026-10-05,open,
+I202,Lumen Health,24000,2026-09-15,2026-10-15,open,
+I203,Delta Foods,12000,2026-08-20,2026-09-19,open,
+I204,Orbit Telecom,38000,2026-10-20,2026-11-19,open,
+I205,Atlas Energy,52000,2026-11-02,2026-12-02,open,
+I206,Nova Logistics,41000,2026-11-10,2026-12-10,open,
+I207,Bright Retail,18000,2026-11-15,2026-12-15,open,
+I208,Kappa Bank,64000,2026-11-20,2026-12-20,open,
+I209,Lumen Health,22000,2026-11-25,2026-12-25,open,
