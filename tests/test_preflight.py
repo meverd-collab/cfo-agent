@@ -44,3 +44,21 @@ def test_preflight_accepts_only_regular_required_files(tmp_path):
     (tmp_path / "ledger.csv").unlink()
     (tmp_path / "receivables.csv").mkdir()
     assert missing_input_files(tmp_path) == ["ledger.csv", "receivables.csv"]
+
+
+def test_main_writes_insufficient_data_artifact_when_inputs_are_missing(tmp_path, monkeypatch):
+    import main as cfo_main
+
+    data_dir = tmp_path / "empty-data"
+    output_dir = tmp_path / "output"
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    monkeypatch.setenv("OUTPUT_DIR", str(output_dir))
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+    cfo_main.main()
+
+    saved = json.loads((output_dir / "report.json").read_text(encoding="utf-8"))
+    assert saved["status"] == "insufficient_data"
+    assert saved["analysis_performed"] is False
+    assert set(saved["missing_input_files"]) == set(REQUIRED_INPUT_FILES)
+    assert (output_dir / "report.md").is_file()
