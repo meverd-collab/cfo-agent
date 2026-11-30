@@ -19,14 +19,17 @@ def main() -> None:
             raise ValueError("AS_OF cannot be earlier than balance.csv as_of")
         bal.as_of = as_of.isoformat()
     ledger = tools.load_ledger(data_dir / "ledger.csv")
-    invoices = tools.load_docs(data_dir / "receivables.csv", "invoice_id", "customer")
-    bills = tools.load_docs(data_dir / "payables.csv", "bill_id", "vendor")
+    invoices = tools.load_docs(data_dir / "receivables.csv", "invoice_id", "customer", as_of=bal.as_of)
+    bills = tools.load_docs(data_dir / "payables.csv", "bill_id", "vendor", as_of=bal.as_of)
     as_of = tools.d(bal.as_of)
     if any(tools.d(r.date) > as_of for r in ledger):
         raise ValueError("ledger contains entries after balance.as_of")
     if any(tools.d(x.issue_date) > as_of for x in invoices + bills):
         raise ValueError("receivables/payables contain documents issued after balance.as_of")
-    rep = agents.supervisor(ledger, invoices, bills, bal, os.getenv("REPORT_MONTH") or None)
+    report_month = os.getenv("REPORT_MONTH") or None
+    if report_month and report_month > bal.as_of[:7]:
+        raise ValueError("REPORT_MONTH cannot be after the report date")
+    rep = agents.supervisor(ledger, invoices, bills, bal, report_month)
     # LLM summaries are disabled by default; set ENABLE_LLM_SUMMARY=1 explicitly to opt in.
     rep.summary = explain.explain(rep) if os.getenv("ENABLE_LLM_SUMMARY") == "1" else explain._fallback(rep)
     out = Path(os.getenv("OUTPUT_DIR", "output"))
