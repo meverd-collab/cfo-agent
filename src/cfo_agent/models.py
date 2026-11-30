@@ -45,8 +45,8 @@ class PnL:
     interest: float
     tax: float
     net_profit: float
-    gross_margin: float
-    net_margin: float
+    gross_margin: float | None
+    net_margin: float | None
 
 
 @dataclass
