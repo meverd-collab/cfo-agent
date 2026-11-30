@@ -68,8 +68,8 @@ class WorkingCapital:
     dio: float
     dpo: float
     ccc: float
-    current_ratio: float
-    quick_ratio: float
+    current_ratio: float | None
+    quick_ratio: float | None
     overdue: list[OverdueInvoice] = field(default_factory=list)
     alerts: list[str] = field(default_factory=list)
 
