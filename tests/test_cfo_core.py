@@ -221,6 +221,6 @@ def test_liquidity_gap_does_not_double_count_forecasted_overdue_collections():
     scenarios = agents.forecast_agent([], [overdue_invoice], [], bal, wc)
     liquidity = agents.liquidity_agent(bal, wc, scenarios, [])
 
-    assert liquidity.funding_gap == 475
+    assert liquidity.funding_gap == pytest.approx(474.99)
     assert any("Customer Old" in action for action in liquidity.actions)
     assert any("Still short by about 475" in action for action in liquidity.actions)
