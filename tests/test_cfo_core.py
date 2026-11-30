@@ -195,3 +195,17 @@ def test_zero_revenue_month_has_unavailable_margins():
 def test_latest_month_requires_explicit_month_for_empty_ledger():
     with pytest.raises(ValueError, match="set REPORT_MONTH explicitly"):
         tools.latest_month([])
+
+
+def test_opening_buffer_breach_does_not_recommend_deferring_distant_bills():
+    from cfo_agent.models import Balance, Doc
+
+    bal = Balance("2026-11-30", 100, 0, 0, 800, 0, 0)
+    distant_bill = Doc("P-FAR", "Supplier Far", 1000, "2026-11-01", "2027-02-15",
+                       "open", "", True)
+    wc = agents.working_capital_agent([], [], [distant_bill], bal)
+    scenarios = agents.forecast_agent([], [], [distant_bill], bal, wc)
+    liquidity = agents.liquidity_agent(bal, wc, scenarios, [distant_bill])
+
+    assert liquidity.first_breach_week == 0
+    assert not any("Supplier Far" in action for action in liquidity.actions)
