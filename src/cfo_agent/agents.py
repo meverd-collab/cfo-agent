@@ -99,9 +99,11 @@ def forecast_agent(ledger, invoices, bills, bal: Balance, wc: WorkingCapital) ->
             outflow[w] += fixed_week
         cash, weeks = bal.cash, []
         for w in range(1, HORIZON_WEEKS + 1):
-            cash += inflow[w] - outflow[w]
+            # Round the displayed flows before rolling cash forward so the report reconciles exactly.
+            week_in, week_out = round(inflow[w], 2), round(outflow[w], 2)
+            cash = round(cash + week_in - week_out, 2)
             weeks.append(WeekFlow(w, (as_of + timedelta(days=7 * (w - 1) + 1)).isoformat(),
-                                  round(inflow[w], 2), round(outflow[w], 2), round(cash, 2)))
+                                  week_in, week_out, cash))
         low = min(weeks, key=lambda x: x.closing_cash)
         out.append(Scenario(name, rf, extra, cf, weeks, low.closing_cash, low.week))
     return out
