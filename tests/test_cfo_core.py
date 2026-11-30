@@ -152,3 +152,25 @@ def test_week_index_keeps_past_and_report_date_in_first_bucket():
     as_of = date(2026, 11, 30)
     assert tools.week_index(as_of, as_of) == 1
     assert tools.week_index(as_of - timedelta(days=1), as_of) == 1
+
+
+def test_working_capital_day_metrics_are_unavailable_without_denominators():
+    from cfo_agent.models import Balance
+
+    bal = Balance("2026-11-30", 1000, 500, 0, 800, 300, 0)
+    wc = agents.working_capital_agent([], [], [], bal)
+    assert wc.dso is None
+    assert wc.dio is None
+    assert wc.dpo is None
+    assert wc.ccc is None
+
+    scenarios = agents.forecast_agent([], [], [], bal, wc)
+    assert len(scenarios) == 3
+    assert all(len(s.weeks) == 13 for s in scenarios)
+
+
+def test_report_formats_unavailable_working_capital_days_as_na():
+    from cfo_agent.report import _days
+
+    assert _days(None) == "N/A"
+    assert _days(12.34) == "12.3"
