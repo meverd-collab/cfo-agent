@@ -43,8 +43,8 @@ def test_cash_identity_each_week(tmp_path):
     for s in r.scenarios:
         cash=bal.cash
         for w in s.weeks:
-            cash += w.inflow-w.outflow
-            assert abs(cash-w.closing_cash)<0.05
+            cash = round(cash + w.inflow - w.outflow, 2)
+            assert abs(cash-w.closing_cash)<0.01
 
 def test_opening_cash_below_buffer_creates_gap(tmp_path):
     ledger,ar,ap,bal=load_all(fixture_data(tmp_path)); bal.cash=100; bal.min_cash_buffer=800
