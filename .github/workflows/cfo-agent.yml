@@ -7,7 +7,8 @@ on:
         required: false
         type: string
   push:
-    paths: ["data/**", "src/cfo_agent/**", "main.py"]
+    paths:
+      - "data/*.csv"
 permissions:
   contents: read
 jobs:
