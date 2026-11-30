@@ -146,6 +146,8 @@ def prev_month(month: str) -> str:
 
 
 def latest_month(ledger: list[LedgerRow]) -> str:
+    if not ledger:
+        raise ValueError("ledger.csv contains no transactions; set REPORT_MONTH explicitly if a zero-activity period is intentional")
     return max(r.date for r in ledger)[:7]
 
 
