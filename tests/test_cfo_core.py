@@ -174,3 +174,13 @@ def test_report_formats_unavailable_working_capital_days_as_na():
 
     assert _days(None) == "N/A"
     assert _days(12.34) == "12.3"
+
+
+def test_fallback_summary_handles_unavailable_ccc():
+    from cfo_agent.explain import _fallback
+    from cfo_agent.models import Balance
+
+    bal = Balance("2026-11-30", 1000, 500, 0, 800, 300, 0)
+    rep = agents.supervisor([], [], [], bal, month="2026-11")
+    summary = _fallback(rep)
+    assert "CCC N/A" in summary
