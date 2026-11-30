@@ -89,3 +89,41 @@ def test_duplicate_document_id_rejected(tmp_path):
       {"invoice_id":"A1","customer":"Client","amount":"10","issue_date":"2026-11-01","due_date":"2026-11-10","status":"open","paid_date":""},
       {"invoice_id":"A1","customer":"Client","amount":"20","issue_date":"2026-11-02","due_date":"2026-11-11","status":"open","paid_date":""}])
     with pytest.raises(ValueError,match="duplicated"): tools.load_docs(p,"invoice_id","customer")
+
+
+def test_net_working_capital_includes_cash_and_short_term_debt(tmp_path):
+    ledger, ar, ap, bal = load_all(fixture_data(tmp_path))
+    wc = agents.working_capital_agent(ledger, ar, ap, bal)
+    assert wc.net_working_capital == 1000 + 500 + 500 - 400 - 200
+
+
+def test_liquidity_ratios_are_unavailable_without_current_liabilities(tmp_path):
+    ledger, ar, _, bal = load_all(fixture_data(tmp_path))
+    bal.short_term_debt = 0
+    wc = agents.working_capital_agent(ledger, ar, [], bal)
+    assert wc.current_ratio is None
+    assert wc.quick_ratio is None
+
+
+def test_paid_document_after_report_date_is_rejected(tmp_path):
+    p = write_csv(tmp_path / "ar.csv",
+        ["invoice_id", "customer", "amount", "issue_date", "due_date", "status", "paid_date"], [
+        {"invoice_id": "A1", "customer": "Client", "amount": "10",
+         "issue_date": "2026-11-01", "due_date": "2026-11-10",
+         "status": "paid", "paid_date": "2026-12-01"}])
+    with pytest.raises(ValueError, match="after report date"):
+        tools.load_docs(p, "invoice_id", "customer", as_of="2026-11-30")
+
+
+@pytest.mark.parametrize("month", ["202611", "2026-13", "2026-00", "2026-1"])
+def test_invalid_report_month_rejected(month):
+    with pytest.raises(ValueError, match="YYYY-MM"):
+        tools.monthly_pnl([], month)
+
+
+def test_forecast_minimum_includes_opening_cash():
+    from cfo_agent.models import Balance
+    bal = Balance("2026-11-30", 100, 0, 0, 50, 0, 0)
+    wc = agents.working_capital_agent([], [], [], bal)
+    scenarios = agents.forecast_agent([], [], [], bal, wc)
+    assert all(s.min_cash == 100 and s.min_week == 0 for s in scenarios)
