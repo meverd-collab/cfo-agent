@@ -135,7 +135,8 @@ def monthly_pnl(ledger: list[LedgerRow], month: str) -> PnL:
     net = ebit - s["interest"] - s["tax"]
     rev = s["revenue"]
     return PnL(month, rev, s["cogs"], gp, s["opex"], ebit, s["interest"], s["tax"], net,
-               round(gp / rev, 4) if rev else 0.0, round(net / rev, 4) if rev else 0.0)
+               round(gp / rev, 4) if rev > 0 else None,
+               round(net / rev, 4) if rev > 0 else None)
 
 
 def prev_month(month: str) -> str:
