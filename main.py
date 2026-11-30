@@ -13,11 +13,7 @@ from cfo_agent import agents, explain, report, tools  # noqa: E402
 def main() -> None:
     data_dir = Path(os.getenv("DATA_DIR", "data"))
     bal = tools.load_balance(data_dir / "balance.csv")
-    if os.getenv("AS_OF"):
-        as_of = tools.d(os.environ["AS_OF"])
-        if as_of < tools.d(bal.as_of):
-            raise ValueError("AS_OF cannot be earlier than balance.csv as_of")
-        bal.as_of = as_of.isoformat()
+    bal.as_of = tools.resolve_as_of(bal.as_of, os.getenv("AS_OF"))
     ledger = tools.load_ledger(data_dir / "ledger.csv")
     invoices = tools.load_docs(data_dir / "receivables.csv", "invoice_id", "customer", as_of=bal.as_of)
     bills = tools.load_docs(data_dir / "payables.csv", "bill_id", "vendor", as_of=bal.as_of)
