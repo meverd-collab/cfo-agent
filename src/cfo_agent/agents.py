@@ -40,18 +40,18 @@ def working_capital_agent(ledger, invoices: list[Doc], bills: list[Doc], bal: Ba
     overdue.sort(key=lambda o: -o.amount)
     wc = WorkingCapital(
         receivables=ar, payables=ap, inventory=bal.inventory,
-        net_working_capital=ar + bal.inventory - ap,
+        net_working_capital=bal.cash + ar + bal.inventory - ap - bal.short_term_debt,
         dso=round(s_dso, 1), dio=round(s_dio, 1), dpo=round(s_dpo, 1),
         ccc=round(s_dso + s_dio - s_dpo, 1),
-        current_ratio=round((bal.cash + ar + bal.inventory) / cur_liab, 2) if cur_liab else 0.0,
-        quick_ratio=round((bal.cash + ar) / cur_liab, 2) if cur_liab else 0.0,
+        current_ratio=round((bal.cash + ar + bal.inventory) / cur_liab, 2) if cur_liab else None,
+        quick_ratio=round((bal.cash + ar) / cur_liab, 2) if cur_liab else None,
         overdue=overdue)
     od_total = sum(o.amount for o in overdue)
     if ar and od_total / ar > 0.25:
         wc.alerts.append(f"Overdue receivables are {od_total/ar:.0%} of AR (limit 25%).")
     if wc.ccc > 60:
         wc.alerts.append(f"Cash conversion cycle {wc.ccc:.0f} days is long (>60).")
-    if wc.quick_ratio < 1.0:
+    if wc.quick_ratio is not None and wc.quick_ratio < 1.0:
         wc.alerts.append(f"Quick ratio {wc.quick_ratio} below 1.0.")
     if s_dso > s_dpo + 15:
         wc.alerts.append("DSO exceeds DPO by more than 15 days: customers pay slower than we pay.")
@@ -105,7 +105,11 @@ def forecast_agent(ledger, invoices, bills, bal: Balance, wc: WorkingCapital) ->
             weeks.append(WeekFlow(w, (as_of + timedelta(days=7 * (w - 1) + 1)).isoformat(),
                                   week_in, week_out, cash))
         low = min(weeks, key=lambda x: x.closing_cash)
-        out.append(Scenario(name, rf, extra, cf, weeks, low.closing_cash, low.week))
+        if bal.cash <= low.closing_cash:
+            min_cash, min_week = bal.cash, 0
+        else:
+            min_cash, min_week = low.closing_cash, low.week
+        out.append(Scenario(name, rf, extra, cf, weeks, min_cash, min_week))
     return out
 
 
