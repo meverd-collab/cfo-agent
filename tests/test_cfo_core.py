@@ -184,3 +184,14 @@ def test_fallback_summary_handles_unavailable_ccc():
     rep = agents.supervisor([], [], [], bal, month="2026-11")
     summary = _fallback(rep)
     assert "CCC N/A" in summary
+
+
+def test_zero_revenue_month_has_unavailable_margins():
+    pnl = tools.monthly_pnl([], "2026-11")
+    assert pnl.gross_margin is None
+    assert pnl.net_margin is None
+
+
+def test_latest_month_requires_explicit_month_for_empty_ledger():
+    with pytest.raises(ValueError, match="set REPORT_MONTH explicitly"):
+        tools.latest_month([])
