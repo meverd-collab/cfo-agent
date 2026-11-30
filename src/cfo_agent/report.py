@@ -4,8 +4,8 @@ from .models import CFOReport
 ICON = {"GREEN": "🟢 GREEN", "AMBER": "🟡 AMBER", "RED": "🔴 RED"}
 
 
-def _pct(x: float) -> str:
-    return f"{x:.1%}"
+def _pct(x: float | None) -> str:
+    return "N/A" if x is None else f"{x:.1%}"
 
 
 def _ratio(x: float | None) -> str:
