@@ -9,6 +9,7 @@ on:
   push:
     paths:
       - "data/*.csv"
+      - ".github/workflows/cfo-agent.yml"
 permissions:
   contents: read
 jobs:
@@ -26,6 +27,24 @@ jobs:
           REPORT_MONTH: ${{ inputs.report_month }}
           FAIL_ON_RED: "0"
         run: python main.py
+      - name: Mark output as synthetic DEMO and non-executable
+        if: always() && hashFiles('output/report.json') != ''
+        env:
+          REPORT_PATH: output/report.json
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          p = Path(os.environ["REPORT_PATH"])
+          report = json.loads(p.read_text(encoding="utf-8"))
+          report.update({"schema_version":"1.0","manager_id":"cfo","report_id":f"cfo-demo-{os.environ['RUN_ID']}","generated_at":datetime.now(timezone.utc).isoformat(),"data_status":"partial","demo_mode":True,"execution_performed":False,"analysis_performed":True})
+          report["data_quality"] = {"overall_status":"unverified","warnings":["DEMO ONLY: synthetic financial input; not validated against live accounting or bank records."]}
+          report.setdefault("assumptions", []).append("All financial input records in this run are synthetic demonstration data.")
+          report.setdefault("unknowns", []).append("Live bank balances, receivables, payables, ledger completeness and source provenance have not been verified.")
+          p.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
