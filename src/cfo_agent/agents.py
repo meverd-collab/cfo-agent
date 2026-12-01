@@ -163,6 +163,9 @@ def liquidity_agent(bal: Balance, wc: WorkingCapital, scenarios: list[Scenario],
         if remaining > 0:
             actions.append(f"Still short by about {remaining:,.0f}: arrange a credit line or short-term "
                            "financing, or cut discretionary spending (e.g. marketing).")
+    elif wc.overdue:
+        actions.append("Follow up overdue receivables as a collection priority: " + ", ".join(
+            f"{o.customer} {o.invoice_id} ({o.amount:,.0f}, {o.days_overdue}d late)" for o in wc.overdue) + ".")
     else:
         actions.append("No action needed. Keep weekly monitoring.")
     return Liquidity(status, bal.cash, buffer, note, round(gap, 2), breach, actions)
