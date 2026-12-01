@@ -1,0 +1,98 @@
+name: MEVERD Mission Readiness — cfo
+on:
+  workflow_dispatch:
+    inputs:
+      mission_id:
+        description: Mission identifier
+        required: true
+        type: string
+      task_id:
+        description: Assigned task identifier
+        required: true
+        type: string
+      manager_task:
+        description: Assigned manager task
+        required: true
+        type: string
+      missing_inputs_json:
+        description: JSON array of required real inputs still missing
+        required: true
+        type: string
+      evidence_json:
+        description: JSON array of source-backed evidence
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build honest manager readiness report
+        env:
+          MANAGER_ID: cfo
+          MISSION_ID: ${{ inputs.mission_id }}
+          TASK_ID: ${{ inputs.task_id }}
+          MANAGER_TASK: ${{ inputs.manager_task }}
+          MISSING_INPUTS_JSON: ${{ inputs.missing_inputs_json }}
+          EVIDENCE_JSON: ${{ inputs.evidence_json }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          missing = json.loads(os.environ["MISSING_INPUTS_JSON"])
+          evidence = json.loads(os.environ["EVIDENCE_JSON"])
+          if not isinstance(missing, list) or not all(isinstance(x, str) for x in missing):
+              raise SystemExit("missing_inputs_json must be a JSON string array")
+          if not isinstance(evidence, list) or not all(isinstance(x, dict) for x in evidence):
+              raise SystemExit("evidence_json must be a JSON object array")
+          verified = [x for x in evidence if x.get("verified") is True and x.get("source") and x.get("captured_at") and x.get("mode") not in {"demo", "synthetic"}]
+          report = {
+            "schema_version": "meverd.manager-report.v1",
+            "mission_id": os.environ["MISSION_ID"],
+            "task_id": os.environ["TASK_ID"],
+            "manager_id": os.environ["MANAGER_ID"],
+            "status": "needs_real_data" if missing else ("completed_with_evidence" if verified else "blocked"),
+            "execution_mode": "remote_readiness_assessment",
+            "manager_workflow_executed": True,
+            "analysis_performed": False,
+            "execution_performed": False,
+            "demo_mode": False,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "run_id": os.environ["RUN_ID"],
+            "run_url": os.environ["RUN_URL"],
+            "assigned_task": os.environ["MANAGER_TASK"],
+            "evidence": verified,
+            "unverified_evidence_count": len(evidence) - len(verified),
+            "findings": ["این اجرا فقط آمادگی داده و شواهد را بررسی کرده است؛ تحلیل تخصصی کسب‌وکار هنوز اجرا نشده است."],
+            "outputs": [],
+            "missing_inputs": missing,
+            "risks": [],
+            "approval_requests": [],
+            "external_actions_performed": False
+          }
+          Path("output").mkdir(exist_ok=True)
+          Path("output/manager-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          Path("output/manager-report.md").write_text(
+            "# Manager readiness report\n\n"
+            f"- Mission: {report['mission_id']}\n- Manager: {report['manager_id']}\n"
+            f"- Status: {report['status']}\n- Verified evidence: {len(verified)}\n"
+            f"- Missing inputs: {len(missing)}\n\n"
+            + "\n".join(f"- {x}" for x in missing)
+            + "\n\nReadiness assessment only; no specialist analysis or external action was performed.\n",
+            encoding="utf-8")
+          print(json.dumps({k:report[k] for k in ("mission_id","manager_id","status","manager_workflow_executed","analysis_performed")}, ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meverd-${{ inputs.mission_id }}-cfo-readiness
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
