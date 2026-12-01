@@ -45,6 +45,8 @@ def test_synthetic_demo_end_to_end_report(tmp_path, monkeypatch):
     downside = next(s for s in report["scenarios"] if s["name"] == "downside")
     assert downside["min_cash"] > report["liquidity"]["buffer"]
     assert report["liquidity"]["status"] == "GREEN"
+    assert any("Follow up overdue receivables" in action
+               for action in report["liquidity"]["actions"])
     assert (output / "report.md").is_file()
 
 
