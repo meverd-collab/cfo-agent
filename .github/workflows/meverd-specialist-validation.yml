@@ -1,0 +1,47 @@
+name: MEVERD Specialist Validation — cfo
+on:
+  pull_request:
+    paths:
+      - "scripts/meverd_specialist_analysis.py"
+      - ".github/workflows/meverd-specialist-analysis.yml"
+      - ".github/workflows/meverd-specialist-validation.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile specialist script
+        run: python -m py_compile scripts/meverd_specialist_analysis.py
+      - name: Smoke test evidence, identity and domain analysis
+        run: |
+          python - <<'PY'
+          import importlib.util
+          spec=importlib.util.spec_from_file_location("specialist","scripts/meverd_specialist_analysis.py")
+          mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+          manager="cfo"
+          base={"mission_id":"MISSION-0021","manager_id":manager,"demo_mode":False,
+                "evidence":[{"source":"https://example.org/source","captured_at":"2026-12-01","verified":True,"mode":"public"}],
+                "findings":{},"missing_inputs":["formal_quote"]}
+          report=mod.analyse(manager,base)
+          assert report["analysis_performed"] is True
+          assert report["external_actions_performed"] is False
+          assert len(report["evidence"]) == 1
+          assert report["missing_inputs"] == ["formal_quote"]
+          try:
+              mod.analyse(manager,{**base,"demo_mode":True})
+              raise AssertionError("demo report was not rejected")
+          except ValueError:
+              pass
+          try:
+              mod.analyse(manager,{**base,"manager_id":"wrong"})
+              raise AssertionError("manager mismatch was not rejected")
+          except ValueError:
+              pass
+          print("PASS: specialist analysis, evidence gate, demo rejection, identity validation")
+          PY
