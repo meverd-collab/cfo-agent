@@ -1,4 +1,4 @@
-name: MEVERD Specialist Analysis — cfo-agent
+name: MEVERD Specialist Analysis — cfo
 on:
   workflow_dispatch:
     inputs:
@@ -34,11 +34,11 @@ jobs:
               raise SystemExit("mission_id mismatch")
           Path("input/source-report.json").write_text(json.dumps(source,ensure_ascii=False),encoding="utf-8")
           PY
-          python scripts/meverd_specialist_analysis.py --manager cfo-agent
+          python scripts/meverd_specialist_analysis.py --manager cfo
       - name: Upload specialist report
         uses: actions/upload-artifact@v4
         with:
-          name: meverd-${{ inputs.mission_id }}-cfo-agent-specialist-analysis
+          name: meverd-${{ inputs.mission_id }}-cfo-specialist-analysis
           path: output/
           if-no-files-found: error
           retention-days: 30
