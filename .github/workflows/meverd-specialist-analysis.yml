@@ -1,0 +1,44 @@
+name: MEVERD Specialist Analysis — cfo-agent
+on:
+  workflow_dispatch:
+    inputs:
+      mission_id:
+        description: Mission identifier
+        required: true
+        type: string
+      source_report_json:
+        description: Existing evidence-based manager report JSON
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  specialist-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run deterministic specialist analysis
+        env:
+          MISSION_ID: ${{ inputs.mission_id }}
+          SOURCE_REPORT_JSON: ${{ inputs.source_report_json }}
+        run: |
+          mkdir -p input output
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          source=json.loads(os.environ["SOURCE_REPORT_JSON"])
+          if source.get("mission_id") != os.environ["MISSION_ID"]:
+              raise SystemExit("mission_id mismatch")
+          Path("input/source-report.json").write_text(json.dumps(source,ensure_ascii=False),encoding="utf-8")
+          PY
+          python scripts/meverd_specialist_analysis.py --manager cfo-agent
+      - name: Upload specialist report
+        uses: actions/upload-artifact@v4
+        with:
+          name: meverd-${{ inputs.mission_id }}-cfo-agent-specialist-analysis
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
