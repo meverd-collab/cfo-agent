@@ -1,4 +1,4 @@
-name: MEVERD Specialist Validation — cfo-agent
+name: MEVERD Specialist Validation — cfo
 on:
   pull_request:
     paths:
@@ -24,7 +24,7 @@ jobs:
           import importlib.util
           spec=importlib.util.spec_from_file_location("specialist","scripts/meverd_specialist_analysis.py")
           mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-          manager="cfo-agent"
+          manager="cfo"
           base={"mission_id":"MISSION-0021","manager_id":manager,"demo_mode":False,
                 "evidence":[{"source":"https://example.org/source","captured_at":"2026-12-01","verified":True,"mode":"public"}],
                 "findings":{},"missing_inputs":["formal_quote"]}
