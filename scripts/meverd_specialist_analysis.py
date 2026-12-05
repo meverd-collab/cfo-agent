@@ -4,6 +4,37 @@ import argparse, json
 from datetime import datetime, timezone
 from pathlib import Path
 
+UNIT_ECONOMICS_FIELDS = {
+    "procurement": {"buy_sku_id", "purchase_price"},
+    "sales": {"sell_sku_id", "selling_price", "demand_evidence_status", "demand_source_ids"},
+    "data_analyst": {"sku_match_confirmed", "sell_unit"},
+    "warehouse_logistics": {"costs"},
+    "cfo": {"fixed_cost_per_period"},
+}
+
+def extract_unit_economics_inputs(manager: str, source: dict) -> list[dict]:
+    """Pass through explicit manager-owned structured inputs; never infer values."""
+    raw = source.get("unit_economics_inputs", [])
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list):
+        raise ValueError("unit_economics_inputs must be a list")
+    allowed = UNIT_ECONOMICS_FIELDS.get(manager)
+    if allowed is None:
+        raise ValueError("manager has no unit-economics input ownership")
+    cleaned = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError("each unit-economics input must be an object")
+        candidate_id = item.get("candidate_id")
+        if not isinstance(candidate_id, str) or not candidate_id.strip():
+            raise ValueError("unit-economics input requires candidate_id")
+        foreign = set(item) - (allowed | {"candidate_id"})
+        if foreign:
+            raise ValueError("unit-economics input contains fields outside manager ownership: " + ", ".join(sorted(foreign)))
+        cleaned.append(dict(item))
+    return cleaned
+
 def analyse(manager: str, source: dict) -> dict:
     if manager not in {"procurement","sales","cfo","data_analyst"}: raise ValueError("unsupported specialist")
     if source.get("manager_id") != manager: raise ValueError("source report manager_id mismatch")
@@ -18,7 +49,7 @@ def analyse(manager: str, source: dict) -> dict:
       "manager_id":manager,"status":"partial_needs_validation","execution_mode":"specialist_analysis",
       "manager_workflow_executed":True,"analysis_performed":True,"execution_performed":False,"demo_mode":False,
       "generated_at":datetime.now(timezone.utc).isoformat(),"source_report_producer":source.get("producer"),
-      "evidence":verified,"findings":{},"outputs":["output/manager-report.json","output/manager-report.md"],
+      "evidence":verified,"unit_economics_inputs":extract_unit_economics_inputs(manager, source),"findings":{},"outputs":["output/manager-report.json","output/manager-report.md"],
       "missing_inputs":missing,"risks":[],"recommendations":[],"external_actions_performed":False,"approval_requests":[]}
     if manager=="procurement":
         result["findings"]={"public_supplier_candidates_reported":int(findings.get("supplier_candidates",len(verified))),
