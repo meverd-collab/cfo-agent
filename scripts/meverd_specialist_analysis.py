@@ -10,7 +10,7 @@ def analyse(manager: str, source: dict) -> dict:
     if source.get("demo_mode") is True: raise ValueError("demo report cannot be analysed as real")
     evidence=source.get("evidence",[])
     if not isinstance(evidence,list): raise ValueError("evidence must be a list")
-    observed=[e for e in evidence if isinstance(e,dict) and e.get("source") and e.get("captured_at") and e.get("evidence_status") in {"observed","independently_validated","formal_quote","transaction_confirmed"} and e.get("mode") not in {"demo","synthetic"}]
+    observed=[e for e in evidence if isinstance(e,dict) and e.get("source") and e.get("captured_at") and (e.get("evidence_status") in {"observed","independently_validated","formal_quote","transaction_confirmed"} or e.get("verified") is True) and e.get("mode") not in {"demo","synthetic"}]
     verified=[e for e in observed if e.get("verified") is True]
     findings=source.get("findings",{})
     missing=source.get("missing_inputs",[])
