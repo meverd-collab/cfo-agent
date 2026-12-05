@@ -10,7 +10,8 @@ def analyse(manager: str, source: dict) -> dict:
     if source.get("demo_mode") is True: raise ValueError("demo report cannot be analysed as real")
     evidence=source.get("evidence",[])
     if not isinstance(evidence,list): raise ValueError("evidence must be a list")
-    verified=[e for e in evidence if isinstance(e,dict) and e.get("verified") is True and e.get("source") and e.get("captured_at") and e.get("mode") not in {"demo","synthetic"}]
+    observed=[e for e in evidence if isinstance(e,dict) and e.get("source") and e.get("captured_at") and (e.get("evidence_status") in {"observed","independently_validated","formal_quote","transaction_confirmed"} or e.get("verified") is True) and e.get("mode") not in {"demo","synthetic"}]
+    verified=[e for e in observed if e.get("verified") is True]
     findings=source.get("findings",{})
     missing=source.get("missing_inputs",[])
     if not isinstance(findings,dict) or not isinstance(missing,list): raise ValueError("source report findings/missing_inputs have invalid shape")
@@ -18,11 +19,11 @@ def analyse(manager: str, source: dict) -> dict:
       "manager_id":manager,"status":"partial_needs_validation","execution_mode":"specialist_analysis",
       "manager_workflow_executed":True,"analysis_performed":True,"execution_performed":False,"demo_mode":False,
       "generated_at":datetime.now(timezone.utc).isoformat(),"source_report_producer":source.get("producer"),
-      "evidence":verified,"findings":{},"outputs":["output/manager-report.json","output/manager-report.md"],
+      "evidence":observed,"verified_evidence":verified,"observed_evidence_count":len(observed),"findings":{},"outputs":["output/manager-report.json","output/manager-report.md"],
       "missing_inputs":missing,"risks":[],"recommendations":[],"external_actions_performed":False,"approval_requests":[]}
     if manager=="procurement":
         result["findings"]={"public_supplier_candidates_reported":int(findings.get("supplier_candidates",len(verified))),
-          "public_evidence_items":len(verified),"formal_quotes_received":int(findings.get("formal_quotes_received",0)),
+          "public_evidence_items":len(observed),"independently_verified_evidence_items":len(verified),"formal_quotes_received":int(findings.get("formal_quotes_received",0)),
           "credit_terms_verified":int(findings.get("credit_terms_verified",0)),"freight_quotes_received":int(findings.get("freight_quotes_received",0)),
           "analysis":"Public listings establish supplier discovery only. They do not establish current stock, price validity, product equivalence, credit or delivery."}
         result["risks"]=["public listings may be stale","product specifications may not match","availability and credit terms are unverified"]
@@ -61,7 +62,7 @@ def main():
     report=analyse(a.manager,source)
     out=Path(a.output); out.mkdir(parents=True,exist_ok=True)
     (out/"manager-report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-    lines=["# Specialist analysis — "+a.manager,"","Mission: "+report["mission_id"],"Verified evidence: "+str(len(report["evidence"])),"","## Findings",json.dumps(report["findings"],ensure_ascii=False,indent=2),"","## Recommendations"]
+    lines=["# Specialist analysis — "+a.manager,"","Mission: "+report["mission_id"],"Observed evidence references: "+str(len(report["evidence"]))+"; independently verified: "+str(len(report.get("verified_evidence",[]))),"","## Findings",json.dumps(report["findings"],ensure_ascii=False,indent=2),"","## Recommendations"]
     lines += ["- "+x for x in report["recommendations"]]
     lines += ["","## Missing real inputs"]+["- "+x for x in report["missing_inputs"]]
     lines += ["","No external contact, purchase, payment or contractual action was performed."]
