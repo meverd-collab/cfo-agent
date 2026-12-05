@@ -12,7 +12,7 @@ def test_missing_fragment_stays_empty():
     assert MODULE.extract_unit_economics_inputs("cfo", {"findings": {"price": 123}}) == []
 
 def test_explicit_owned_fragment_is_preserved_exactly():
-    fragment = {"candidate_id":"SKU-EXPLICIT-1","fixed_cost_per_period":true}
+    fragment = {"candidate_id":"SKU-EXPLICIT-1","fixed_cost_per_period":"explicit-value"}
     assert MODULE.extract_unit_economics_inputs("cfo", {"unit_economics_inputs": [fragment]}) == [fragment]
 
 def test_foreign_manager_fields_are_rejected():
