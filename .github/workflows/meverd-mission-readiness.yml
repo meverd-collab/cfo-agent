@@ -34,7 +34,7 @@ jobs:
     if: github.actor == 'meverd-readonly-connector[bot]' && github.triggering_actor == 'meverd-readonly-connector[bot]'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -131,7 +131,7 @@ jobs:
           path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           print("Dispatch identity and report provenance bound successfully")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: meverd-${{ inputs.mission_id }}-cfo-readiness
           path: output/
