@@ -99,6 +99,51 @@ def extract_manager_kpi_records(manager: str, source: dict) -> list[dict]:
     return accepted
 
 
+def extract_sales_funnel_events(manager: str, source: dict) -> list[dict]:
+    """Pass through only finance-owned payment confirmation records."""
+    if manager != "cfo" or not isinstance(source, dict) or source.get("manager_id") != manager:
+        raise ValueError("payment events are restricted to cfo")
+    raw = source.get("sales_funnel_events")
+    if raw is None:
+        payload = source.get("payload", {})
+        raw = payload.get("sales_funnel_events", []) if isinstance(payload, dict) else []
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list):
+        raise ValueError("sales_funnel_events must be an array")
+    accepted = []
+    for index, event in enumerate(raw):
+        if not isinstance(event, dict) or event.get("stage") != "paid":
+            raise ValueError(f"sales_funnel_events[{index}] contains a stage not owned by CFO")
+        if event.get("mission_id") != source.get("mission_id"):
+            raise ValueError(f"sales_funnel_events[{index}] mission_id mismatch")
+        required = ("event_id", "lead_id", "observed_at", "source_id", "source_url",
+                    "payment_id", "payment_record_id", "currency")
+        if any(not isinstance(event.get(key), str) or not event[key].strip() for key in required):
+            raise ValueError(f"sales_funnel_events[{index}] missing payment identity/provenance")
+        if not event["source_url"].startswith("https://"):
+            raise ValueError(f"sales_funnel_events[{index}] source_url must use HTTPS")
+        try:
+            observed = datetime.fromisoformat(event["observed_at"].replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError(f"sales_funnel_events[{index}] observed_at must be ISO-8601") from None
+        if observed.tzinfo is None or observed.utcoffset() is None:
+            raise ValueError(f"sales_funnel_events[{index}] observed_at must be timezone-aware")
+        amount = event.get("amount")
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount <= 0:
+            raise ValueError(f"sales_funnel_events[{index}] amount must be positive")
+        evidence_ids = event.get("evidence_ids")
+        if not isinstance(evidence_ids, list) or not evidence_ids or any(
+            not isinstance(item, str) or not item.strip() for item in evidence_ids
+        ) or event["payment_record_id"] not in evidence_ids:
+            raise ValueError(f"sales_funnel_events[{index}] payment record must be in evidence_ids")
+        keys = ("event_id", "mission_id", "lead_id", "stage", "observed_at",
+                "source_id", "source_url", "evidence_ids", "payment_id",
+                "payment_record_id", "currency", "amount")
+        accepted.append({key: event[key] for key in keys})
+    return accepted
+
+
 def analyse(manager: str, source: dict) -> dict:
     if manager not in {"procurement","sales","cfo","data_analyst"}: raise ValueError("unsupported specialist")
     if source.get("manager_id") != manager: raise ValueError("source report manager_id mismatch")
@@ -146,6 +191,7 @@ def analyse(manager: str, source: dict) -> dict:
         result["risks"]=["listings do not prove sales or demand","specification mismatch can invalidate comparisons","outliers were flagged but not removed"]
         result["recommendations"]=["Keep product-level medians separate; do not aggregate prices across brands or thicknesses.","Add a normalized SKU key and timestamp/availability fields before refreshing price benchmarks."]
     result["kpi_records"] = extract_manager_kpi_records(manager, source)
+    result["sales_funnel_events"] = extract_sales_funnel_events(manager, source) if manager == "cfo" else []
     return result
 
 def main():
