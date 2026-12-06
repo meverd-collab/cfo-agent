@@ -53,7 +53,10 @@ KPI_OWNER_BY_ID = {
 
 def extract_manager_kpi_records(manager: str, source: dict) -> list[dict]:
     """Pass through only explicit, manager-owned KPI records; never derive metrics."""
-    raw = source.get("kpi_records", [])
+    raw = source.get("kpi_records")
+    if raw is None:
+        payload = source.get("payload", {})
+        raw = payload.get("kpi_records", []) if isinstance(payload, dict) else []
     if raw is None:
         raw = []
     if not isinstance(raw, list):
