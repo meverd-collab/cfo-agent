@@ -1,9 +1,18 @@
 name: MEVERD Specialist Analysis — cfo
+run-name: MEVERD-DISPATCH-${{ inputs.dispatch_correlation_id }}
 on:
   workflow_dispatch:
     inputs:
       mission_id:
         description: Mission identifier
+        required: true
+        type: string
+      task_id:
+        description: Mission-scoped assigned task identifier
+        required: true
+        type: string
+      dispatch_correlation_id:
+        description: Unique central dispatch correlation ID
         required: true
         type: string
       source_report_json:
@@ -14,6 +23,7 @@ permissions:
   contents: read
 jobs:
   specialist-analysis:
+    if: github.actor == 'meverd-readonly-connector[bot]' && github.triggering_actor == 'meverd-readonly-connector[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -35,6 +45,41 @@ jobs:
           Path("input/source-report.json").write_text(json.dumps(source,ensure_ascii=False),encoding="utf-8")
           PY
           python scripts/meverd_specialist_analysis.py --manager cfo
+      - name: Bind report to exact dispatch identity
+        env:
+          EXPECTED_MANAGER_ID: cfo
+          EXPECTED_MISSION_ID: ${{ inputs.mission_id }}
+          EXPECTED_TASK_ID: ${{ inputs.task_id }}
+          DISPATCH_CORRELATION_ID: ${{ inputs.dispatch_correlation_id }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+          EXPECTED_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DISPATCH_ACTOR: ${{ github.actor }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          path = Path("output/manager-report.json")
+          report = json.loads(path.read_text(encoding="utf-8"))
+          for key, value in {"mission_id": os.environ["EXPECTED_MISSION_ID"], "manager_id": os.environ["EXPECTED_MANAGER_ID"]}.items():
+              if report.get(key) != value:
+                  raise SystemExit(f"manager report {key} mismatch")
+          task_id = os.environ["EXPECTED_TASK_ID"]
+          if not task_id or report.get("task_id") not in (None, task_id):
+              raise SystemExit("manager report task_id mismatch")
+          correlation_id = os.environ["DISPATCH_CORRELATION_ID"]
+          if not re.fullmatch(r"[0-9a-f]{32}", correlation_id):
+              raise SystemExit("invalid dispatch correlation ID")
+          run_id = os.environ["EXPECTED_RUN_ID"]
+          if report.get("run_id") is not None and str(report["run_id"]) != run_id:
+              raise SystemExit("manager report run_id mismatch")
+          if report.get("manager_workflow_executed") is not True:
+              raise SystemExit("manager workflow execution was not confirmed")
+          if report.get("external_actions_performed") is True or report.get("execution_performed") is True:
+              raise SystemExit("external execution claim is prohibited")
+          report.update({"task_id": task_id, "run_id": run_id, "run_url": os.environ["EXPECTED_RUN_URL"], "dispatch_correlation_id": correlation_id, "dispatch_actor": os.environ["DISPATCH_ACTOR"]})
+          path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print("Dispatch identity and report provenance bound successfully")
+          PY
       - name: Upload specialist report
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
